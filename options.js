@@ -528,6 +528,7 @@ function renderDetail() {
   $("#apiKey").placeholder = provider.apiKey ? "已保存，输入新 Key 可替换" : "输入 API Key";
   $("#baseUrl").value = provider.baseUrl || "";
   $("#baseUrl").placeholder = provider.id === "custom" ? "https://api.example.com/v1" : "";
+  $("#baseUrlHint").hidden = provider.id !== "custom";
 
   if (provider.id !== "custom") {
     $("#customModelRow").hidden = true;

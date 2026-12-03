@@ -71,41 +71,138 @@ function readApiKey(provider) {
   return key;
 }
 
+function withQuery(url, query) {
+  return url.includes("?") ? `${url}&${query}` : `${url}?${query}`;
+}
+
+function openAiRootUrl(base) {
+  return base.replace(/\/chat\/completions\/?$/i, "");
+}
+
+function openAiModelsUrl(base) {
+  const root = openAiRootUrl(base);
+  return /\/models\/?$/i.test(root) ? root : `${root}/models`;
+}
+
+function anthropicRootUrl(base) {
+  return base.replace(/\/messages\/?$/i, "");
+}
+
+function anthropicModelsUrl(base) {
+  const root = anthropicRootUrl(base);
+  return /\/models\/?$/i.test(root) ? root : `${root}/models`;
+}
+
+function geminiModelsUrl(base) {
+  const root = base
+    .replace(/\/(?:models\/[^/?#]+:)?(?:stream)?generateContent(?:\?.*)?$/i, "")
+    .replace(/\/models\/?$/i, "");
+  return `${root}/models`;
+}
+
+function ollamaRoot(base) {
+  return base
+    .replace(/\/v1\/chat\/completions\/?$/i, "")
+    .replace(/\/api\/tags\/?$/i, "")
+    .replace(/\/v1\/?$/i, "");
+}
+
+function isOpenAiReasoningModel(provider, model) {
+  return provider?.id === "openai" &&
+    /^(?:o[1-9](?:[-.]|$)|gpt-(?:5|6|7|8|9)(?:[-.]|$)|chatgpt-)/i.test(String(model || "").trim());
+}
+
 function timeoutSignal(ms) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ms);
   return { signal: controller.signal, clear: () => clearTimeout(timer) };
 }
 
+function serviceErrorText(status, data, raw = "") {
+  const error = data?.error;
+  const plainRaw = String(raw || "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const message =
+    (typeof error === "string" ? error : null) ||
+    error?.message ||
+    data?.message ||
+    error?.detail ||
+    (error?.code ? `错误代码：${error.code}` : null) ||
+    (error?.type ? `错误类型：${error.type}` : null) ||
+    plainRaw.slice(0, 300) ||
+    `HTTP ${status}`;
+  let hint = "";
+  if (status === 401 || status === 403) hint = "请检查 API Key、账号权限和接口访问范围";
+  else if (status === 404) hint = "请检查 Base URL 和模型 ID";
+  else if (status === 408 || status === 504) hint = "请求超时，请稍后重试";
+  else if (status === 429) hint = "请求过于频繁或额度不足，请稍后重试";
+  else if (status >= 500) hint = "提供商服务暂时不可用，请稍后重试";
+  return `服务返回 ${status}：${String(message).slice(0, 400)}${hint ? `（${hint}）` : ""}`;
+}
+
+function streamErrorMessage(error) {
+  if (!error) return "";
+  if (typeof error === "string") return error;
+  return error.message || error.detail || error.type || (error.code ? `错误代码：${error.code}` : "");
+}
+
+function retryWithoutTokenLimit(options, raw) {
+  const detail = String(raw || "");
+  if (/required/i.test(detail)) return null;
+  if (!/max[_-]?(?:completion[_-]?)?tokens|unknown (?:field|parameter)|unsupported (?:field|parameter)|unrecognized (?:field|parameter)|extra (?:field|inputs)/i.test(detail)) {
+    return null;
+  }
+  try {
+    const body = JSON.parse(options.body);
+    if (!body || typeof body !== "object") return null;
+    if (!("max_tokens" in body) && !("max_completion_tokens" in body)) return null;
+    delete body.max_tokens;
+    delete body.max_completion_tokens;
+    return { ...options, body: JSON.stringify(body) };
+  } catch {
+    return null;
+  }
+}
+
+function throwRawResponseError(status, raw) {
+  let data = null;
+  try {
+    data = raw ? JSON.parse(raw) : null;
+  } catch {}
+  throw new Error(serviceErrorText(status, data, raw));
+}
+
 async function fetchJson(url, options = {}, timeoutMs = 30000) {
   const timeout = timeoutSignal(timeoutMs);
   let response;
+  let raw = "";
+  let data = null;
   try {
-    response = await fetch(url, { ...options, signal: timeout.signal });
-  } catch (error) {
-    if (error.name === "AbortError") throw new Error("请求超时，请检查网络或接口地址");
-    throw new Error(`网络请求失败：${error.message || "未知错误"}`);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        response = await fetch(url, { ...options, signal: timeout.signal });
+        raw = await response.text();
+      } catch (error) {
+        if (error.name === "AbortError") throw new Error("请求超时，请检查网络或接口地址");
+        throw new Error(`网络请求失败：${error.message || "未知错误"}`);
+      }
+      try {
+        data = raw ? JSON.parse(raw) : {};
+      } catch {
+        data = null;
+      }
+      if (response.ok) break;
+      const retry = attempt === 0 ? retryWithoutTokenLimit(options, raw) : null;
+      if (!retry) throw new Error(serviceErrorText(response.status, data, raw));
+      options = retry;
+      data = null;
+    }
   } finally {
     timeout.clear();
   }
-
-  const raw = await response.text();
-  let data = null;
-  try {
-    data = raw ? JSON.parse(raw) : {};
-  } catch {
-    data = null;
-  }
-
-  if (!response.ok) {
-    const message =
-      data?.error?.message ||
-      data?.message ||
-      (typeof data?.error === "string" ? data.error : null) ||
-      raw.slice(0, 300) ||
-      `HTTP ${response.status}`;
-    throw new Error(`服务返回 ${response.status}：${String(message).slice(0, 400)}`);
-  }
+  if (!response.ok) throw new Error(serviceErrorText(response.status, data, raw));
   if (!data) throw new Error("服务返回了无法解析的内容");
   return data;
 }
@@ -143,7 +240,7 @@ export async function fetchProviderModels(provider) {
 
   if (format === "anthropic") {
     const key = readApiKey(provider);
-    const data = await fetchJson(`${base}/models?limit=100`, {
+    const data = await fetchJson(withQuery(anthropicModelsUrl(base), "limit=100"), {
       headers: {
         "x-api-key": key,
         "anthropic-version": "2023-06-01"
@@ -163,7 +260,7 @@ export async function fetchProviderModels(provider) {
 
   if (format === "gemini") {
     const key = readApiKey(provider);
-    const data = await fetchJson(`${base}/models?pageSize=1000`, {
+    const data = await fetchJson(withQuery(geminiModelsUrl(base), "pageSize=1000"), {
       headers: { "x-goog-api-key": key }
     });
     const models = uniqueModels(
@@ -181,7 +278,7 @@ export async function fetchProviderModels(provider) {
   }
 
   if (format === "ollama") {
-    const root = base.replace(/\/v1$/i, "");
+    const root = ollamaRoot(base);
     const data = await fetchJson(`${root}/api/tags`, {}, 15000);
     const models = uniqueModels(
       (data.models || []).map((model) => ({
@@ -198,7 +295,7 @@ export async function fetchProviderModels(provider) {
   const key = readApiKey(provider);
   const headers = {};
   if (key) headers.Authorization = `Bearer ${key}`;
-  const data = await fetchJson(`${base}/models`, { headers });
+  const data = await fetchJson(openAiModelsUrl(base), { headers });
   const rows = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : Array.isArray(data) ? data : [];
   const models = uniqueModels(
     rows.map((model) => {
@@ -260,15 +357,24 @@ function supportsDeepSeekWebSearch(provider, model) {
 
 function chatUrlFor(provider, base, model, stream = false) {
   if (provider.format === "gemini") {
+    if (/:(?:stream)?generateContent(?:[?#]|$)/i.test(base)) {
+      return base.replace(
+        /:(?:stream)?generateContent(?:.*)$/i,
+        stream ? ":streamGenerateContent?alt=sse" : ":generateContent"
+      );
+    }
     const id = String(model).replace(/^models\//, "");
     return `${base}/models/${encodeURIComponent(id)}:${stream ? "streamGenerateContent?alt=sse" : "generateContent"}`;
   }
-  if (provider.format === "anthropic") return `${base}/messages`;
-  if (provider.format === "ollama") {
-    const root = base.replace(/\/v1$/i, "");
-    return `${root}/v1/chat/completions`;
+  if (provider.format === "anthropic") {
+    return /\/messages\/?$/i.test(base) ? base : `${base}/messages`;
   }
-  return `${base}/chat/completions`;
+  if (provider.format === "ollama") {
+    return /\/v1\/chat\/completions\/?$/i.test(base)
+      ? base
+      : `${ollamaRoot(base)}/v1/chat/completions`;
+  }
+  return /\/chat\/completions\/?$/i.test(base) ? base : `${base}/chat/completions`;
 }
 
 function buildRequest(provider, model, normalizedMessages, images = [], maxTokens = 1600, requestOptions = {}) {
@@ -303,6 +409,7 @@ function buildRequest(provider, model, normalizedMessages, images = [], maxToken
         method: "POST",
         headers: {
           "content-type": "application/json",
+          "accept": stream ? "text/event-stream" : "application/json",
           "x-api-key": key,
           "anthropic-version": "2023-06-01",
           "anthropic-dangerous-direct-browser-access": "true"
@@ -335,6 +442,7 @@ function buildRequest(provider, model, normalizedMessages, images = [], maxToken
         method: "POST",
         headers: {
           "content-type": "application/json",
+          "accept": stream ? "text/event-stream" : "application/json",
           "x-goog-api-key": key
         },
         body: JSON.stringify({
@@ -347,8 +455,12 @@ function buildRequest(provider, model, normalizedMessages, images = [], maxToken
   }
 
   const key = readApiKey(provider);
-  const headers = { "content-type": "application/json" };
+  const headers = {
+    "content-type": "application/json",
+    "accept": stream ? "text/event-stream" : "application/json"
+  };
   if (key) headers.Authorization = `Bearer ${key}`;
+  const reasoningModel = isOpenAiReasoningModel(provider, model);
   const messages = normalizedMessages.map((message, index) => {
     if (index === lastIndex && safeImages.length) {
       return {
@@ -371,7 +483,8 @@ function buildRequest(provider, model, normalizedMessages, images = [], maxToken
   const body = {
     model,
     stream,
-    messages: [{ role: "system", content: systemPrompt }, ...messages]
+    [reasoningModel ? "max_completion_tokens" : "max_tokens"]: outputLimit,
+    messages: [{ role: reasoningModel ? "developer" : "system", content: systemPrompt }, ...messages]
   };
   if (provider.id === "deepseek" && typeof requestOptions.thinking === "boolean") {
     body.thinking = { type: requestOptions.thinking ? "enabled" : "disabled" };
@@ -447,6 +560,52 @@ export async function deepseekWebSearch(provider, query, originalQuestion = "") 
   };
 }
 
+function reasoningDetailsText(details) {
+  if (!Array.isArray(details)) return "";
+  return details.map((item) => {
+    if (typeof item === "string") return item;
+    if (!item || typeof item !== "object") return "";
+    if (typeof item.text === "string") return item.text;
+    if (typeof item.summary === "string") return item.summary;
+    return "";
+  }).join("");
+}
+
+function openAiReasoningText(source) {
+  if (!source || typeof source !== "object") return "";
+  if (typeof source.reasoning_content === "string") return source.reasoning_content;
+  if (typeof source.reasoning === "string") return source.reasoning;
+  if (typeof source.reasoning_details === "string") return source.reasoning_details;
+  return reasoningDetailsText(source.reasoning_details);
+}
+
+function reasoningFromResponse(format, data) {
+  if (format === "anthropic") {
+    return (Array.isArray(data?.content) ? data.content : [])
+      .filter((block) => block?.type === "thinking" && typeof block.thinking === "string")
+      .map((block) => block.thinking)
+      .join("");
+  }
+  if (format === "gemini") {
+    return (data?.candidates?.[0]?.content?.parts || [])
+      .filter((part) => part?.thought === true && typeof part.text === "string")
+      .map((part) => part.text)
+      .join("");
+  }
+  return openAiReasoningText(data?.choices?.[0]?.message || data?.choices?.[0] || data);
+}
+
+function emptyContentError(format, reason = "") {
+  const value = String(reason || "").trim();
+  if (value === "content_filter" || /safety|recitation|blocklist|prohibited|spii/i.test(value)) {
+    return new Error(`模型返回为空，内容被提供商的安全策略拦截${value ? `（${value}）` : ""}`);
+  }
+  if (value && !["stop", "end_turn", "stop_sequence", "max_tokens", "length", "STOP", "MAX_TOKENS"].includes(value)) {
+    return new Error(`模型没有返回可显示内容（停止原因：${value}）`);
+  }
+  return new Error("模型返回了空内容");
+}
+
 function extractText(format, data) {
   if (format === "anthropic") {
     const blocks = Array.isArray(data.content) ? data.content : [];
@@ -455,18 +614,31 @@ function extractText(format, data) {
   if (format === "gemini") {
     const candidate = data.candidates?.[0];
     const parts = candidate?.content?.parts || [];
-    const text = parts.filter((part) => typeof part.text === "string").map((part) => part.text).join("\n");
+    const text = parts
+      .filter((part) => part?.thought !== true && typeof part.text === "string")
+      .map((part) => part.text)
+      .join("\n");
     if (!text && data.promptFeedback?.blockReason) {
       throw new Error(`请求被模型拦截：${data.promptFeedback.blockReason}`);
     }
+    if (!text && candidate?.finishReason) {
+      throw emptyContentError("gemini", candidate.finishReason);
+    }
     return text;
   }
-  const content = data.choices?.[0]?.message?.content;
+  const firstChoice = data.choices?.[0];
+  const content = firstChoice?.message?.content;
   if (typeof content === "string") return content;
   if (Array.isArray(content)) {
-    return content.map((part) => part?.text || "").filter(Boolean).join("\n");
+    const text = content.map((part) => typeof part === "string" ? part : part?.text || "").filter(Boolean).join("\n");
+    if (!text && firstChoice?.finishReason) throw emptyContentError("openai", firstChoice.finishReason);
+    return text;
   }
-  return data.choices?.[0]?.text || "";
+  if (typeof firstChoice?.message?.refusal === "string") return firstChoice.message.refusal;
+  if (!content && firstChoice?.finishReason) {
+    throw emptyContentError("openai", firstChoice.finishReason);
+  }
+  return firstChoice?.text || "";
 }
 
 export async function runProviderChat({ provider, model, messages, screenshotDataUrl, attachments = [], maxTokens = 1600, webSearch = false, searchContext = "", thinking = null, timeoutMs = 90000 }) {
@@ -524,13 +696,7 @@ async function throwResponseError(response) {
   try {
     data = raw ? JSON.parse(raw) : null;
   } catch {}
-  const message =
-    data?.error?.message ||
-    data?.message ||
-    (typeof data?.error === "string" ? data.error : null) ||
-    raw.slice(0, 300) ||
-    `HTTP ${response.status}`;
-  throw new Error(`服务返回 ${response.status}：${String(message).slice(0, 400)}`);
+  throw new Error(serviceErrorText(response.status, data, raw));
 }
 
 function sourceFromRaw(raw) {
@@ -621,8 +787,14 @@ export async function streamProviderChat({
     maxTokens,
     { stream: true, contextSummary, webSearch, searchContext, thinking }
   );
-  const response = await fetch(url, { ...options, signal });
-  if (!response.ok) await throwResponseError(response);
+  let response = await fetch(url, { ...options, signal });
+  if (!response.ok) {
+    const raw = await response.text().catch(() => "");
+    const retry = retryWithoutTokenLimit(options, raw);
+    if (!retry) throwRawResponseError(response.status, raw);
+    response = await fetch(url, { ...retry, signal });
+    if (!response.ok) await throwResponseError(response);
+  }
 
   const contentType = (response.headers.get("content-type") || "").toLowerCase();
   if (contentType.includes("application/json")) {
@@ -632,9 +804,9 @@ export async function streamProviderChat({
     if (!text) throw new Error("模型返回了空内容");
     const cited = new Map();
     const found = new Map();
+    const reasoning = reasoningFromResponse(format, data);
+    if (reasoning) onReasoningDelta?.(reasoning);
     if (format === "openai") {
-      const reasoning = data.choices?.[0]?.message?.reasoning_content;
-      if (typeof reasoning === "string" && reasoning) onReasoningDelta?.(reasoning);
       collectOpenAiSources(data.choices?.[0], cited, found);
       const sources = selectedSources(cited, found);
       if (sources.length) onSources?.(sources);
@@ -649,6 +821,7 @@ export async function streamProviderChat({
   let fullText = "";
   let searchStarted = false;
   let serverToolCalls = null;
+  let lastStopReason = "";
   const cited = new Map();
   const found = new Map();
 
@@ -664,10 +837,10 @@ export async function streamProviderChat({
     if (!data) continue;
 
     if (data.error) {
-      throw new Error(data.error.message || data.error.type || "流式请求失败");
+      throw new Error(streamErrorMessage(data.error) || "流式请求失败");
     }
     if (data.type === "error") {
-      throw new Error(data.error?.message || "流式请求失败");
+      throw new Error(streamErrorMessage(data.error) || data.message || "流式请求失败");
     }
     if (data.promptFeedback?.blockReason) {
       throw new Error(`请求被模型拦截：${data.promptFeedback.blockReason}`);
@@ -675,14 +848,28 @@ export async function streamProviderChat({
 
     let delta = "";
     if (format === "anthropic") {
-      if (data.type === "content_block_delta" && data.delta?.type === "text_delta") {
-        delta = data.delta.text || "";
+      if (data.delta?.stop_reason) lastStopReason = data.delta.stop_reason;
+      if (data.message?.stop_reason) lastStopReason = data.message.stop_reason;
+      if (data.type === "content_block_delta") {
+        if (data.delta?.type === "text_delta") delta = data.delta.text || "";
+        else if (data.delta?.type === "thinking_delta" && data.delta.thinking) {
+          onReasoningDelta?.(data.delta.thinking);
+        }
       }
     } else if (format === "gemini") {
-      const parts = data.candidates?.[0]?.content?.parts || [];
-      delta = parts.map((part) => part?.text || "").join("");
+      const candidate = data.candidates?.[0];
+      if (candidate?.finishReason) lastStopReason = candidate.finishReason;
+      const parts = candidate?.content?.parts || [];
+      const textParts = [];
+      for (const part of parts) {
+        if (!part || typeof part.text !== "string" || !part.text) continue;
+        if (part.thought === true) onReasoningDelta?.(part.text);
+        else textParts.push(part.text);
+      }
+      delta = textParts.join("");
     } else {
       const choice = data.choices?.[0];
+      if (choice?.finish_reason) lastStopReason = choice.finish_reason;
       if (format === "openai") {
         const toolEvent = choice?.server_tool_event;
         const toolCall = toolEvent?.call;
@@ -695,12 +882,12 @@ export async function streamProviderChat({
         collectOpenAiSources(choice, cited, found);
         const calls = choice?.delta?.server_tool_calls || choice?.server_tool_calls;
         if (Array.isArray(calls) && calls.length) serverToolCalls = calls;
-        const reasoning = choice?.delta?.reasoning_content;
-        if (typeof reasoning === "string" && reasoning) onReasoningDelta?.(reasoning);
+        const reasoning = openAiReasoningText(choice?.delta || choice?.message || data);
+        if (reasoning) onReasoningDelta?.(reasoning);
       }
-      const content = choice?.delta?.content ?? choice?.text;
+      const content = choice?.delta?.content ?? choice?.text ?? choice?.delta?.refusal;
       if (typeof content === "string") delta = content;
-      else if (Array.isArray(content)) delta = content.map((part) => part?.text || "").join("");
+      else if (Array.isArray(content)) delta = content.map((part) => typeof part === "string" ? part : part?.text || "").join("");
     }
 
     if (delta) {
@@ -710,7 +897,7 @@ export async function streamProviderChat({
   }
 
   fullText = fullText.trim();
-  if (!fullText) throw new Error("模型没有返回内容");
+  if (!fullText) throw emptyContentError(format, lastStopReason);
   if ((webSearch || searchContext.trim()) && !serverToolCalls && /(^|\n)\s*<tool_call>/i.test(fullText)) {
     throw new Error("模型没有基于联网搜索结果作答，而是返回了工具调用文本。请重试。");
   }

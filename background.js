@@ -433,7 +433,7 @@ ext.runtime.onMessage.addListener((message, sender, sendResponse) => {
         messages: prepared.messages,
         screenshotDataUrl: prepared.screenshotDataUrl,
         attachments: prepared.attachments,
-        maxTokens: 1600,
+        maxTokens: 4096,
         webSearch: prepared.searchMode === "server",
         searchContext,
         thinking: prepared.thinking
@@ -513,7 +513,7 @@ ext.runtime.onConnect.addListener((port) => {
           webSearch: prepared.searchMode === "server",
           searchContext,
           thinking: prepared.thinking,
-          maxTokens: 1600,
+          maxTokens: 4096,
           signal: controller.signal,
           onDelta: (delta) => post({ type: "delta", text: delta }),
           onReasoningDelta: (delta) => post({ type: "reasoning", text: delta }),

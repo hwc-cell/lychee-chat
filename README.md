@@ -6,7 +6,7 @@
 
 Lychee-Chat 是一个面向网页阅读与设计评审的浏览器 AI 助手。点击工具栏图标后，它会在当前网页右上角打开一个可拖动的聊天窗，让你与支持视觉能力的模型讨论当前页面，并可选择在每轮对话中附带页面截图。
 
-- 当前版本：`0.6.5`
+- 当前版本：`0.6.6`
 - 运行环境：Chrome 116 及以上；Firefox 142 及以上（本地临时加载或 AMO）
 - 模型模式：自带 API Key（BYOK）或本地模型
 - 许可证：[MIT](LICENSE)
@@ -49,6 +49,15 @@ Lychee-Chat 是一个面向网页阅读与设计评审的浏览器 AI 助手。�
 - 月之暗面、DeepSeek、通义千问、智谱、豆包、MiniMax、MiMo、硅基流动
 - Claude、GPT、Gemini、Grok、OpenRouter
 - Ollama、LM Studio
+
+适配器会处理不同厂商常见的接口差异：
+
+- OpenAI 推理模型自动使用 `max_completion_tokens` 和 `developer` 角色；其他兼容接口使用标准的 `max_tokens`
+- 自定义 OpenAI 兼容服务可以填写到 `/v1`，也可以直接粘贴完整的 `/chat/completions` 地址
+- 自动识别并展示 `reasoning`、`reasoning_content`、`reasoning_details`、Gemini `thought` 和 Anthropic thinking 内容
+- Gemini 思考片段不会混入正文，安全拦截和内容过滤会给出明确停止原因
+- 网关拒绝 `max_tokens` 等额度参数时会自动去掉该参数重试一次
+- 401/403、404、429 和 5xx 错误会附带 API Key、Base URL、模型 ID 或额度相关的检查建议
 
 另有无需 API Key 的 **Lychee Demo** 离线演示模式，以及可配置的 OpenAI、Anthropic、Gemini、Ollama 兼容自定义接口。设置页使用各厂商官方品牌标识，仅用于识别对应提供商；来源与商标声明见 [`assets/providers/SOURCES.md`](assets/providers/SOURCES.md)。
 
