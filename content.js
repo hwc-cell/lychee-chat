@@ -24,22 +24,22 @@
         position: fixed;
         top: 16px;
         right: 16px;
-        width: min(416px, calc(100vw - 24px));
-        height: min(680px, calc(100vh - 32px));
+        width: min(420px, calc(100vw - 24px));
+        height: min(700px, calc(100vh - 32px));
         overflow: hidden;
-        border: 1px solid #e5e5e9;
-        border-radius: 26px;
+        border: 1px solid #dadce0;
+        border-radius: 28px;
         corner-shape: squircle;
         background: #ffffff;
-        box-shadow: 0 40px 96px -48px rgba(0, 0, 0, .44), 0 14px 38px -28px rgba(0, 0, 0, .16);
-        transition: height .22s cubic-bezier(.2, .8, .2, 1);
+        box-shadow: 0 24px 60px -28px rgba(60, 64, 67, .34), 0 8px 22px -12px rgba(60, 64, 67, .18);
+        transition: height .24s cubic-bezier(.16, 1, .3, 1);
       }
       :host([data-theme="dark"]) .wrap {
-        border-color: #343437;
-        background: #1c1c1e;
-        box-shadow: 0 44px 110px -42px rgba(0, 0, 0, .9), 0 16px 44px -28px rgba(0, 0, 0, .62);
+        border-color: #444746;
+        background: #1e1f20;
+        box-shadow: 0 28px 70px -28px rgba(0, 0, 0, .86), 0 10px 26px -14px rgba(0, 0, 0, .6);
       }
-      .wrap.is-minimized { height: 56px; }
+      .wrap.is-minimized { height: 60px; }
       iframe {
         display: block;
         width: 100%;
@@ -58,28 +58,29 @@
         height: 52px;
         place-items: center;
         padding: 5px;
-        border: 1px solid #e5e5e9;
+        border: 1px solid #dadce0;
         border-radius: 50%;
         background: #ffffff;
-        box-shadow: 0 16px 34px -20px rgba(0, 0, 0, .28);
+        box-shadow: 0 1px 2px rgba(60, 64, 67, .12), 0 2px 6px 2px rgba(60, 64, 67, .08);
         cursor: pointer;
-        transition: transform .2s cubic-bezier(.16, 1, .3, 1), background .2s ease, border-color .2s ease;
+        transition: transform .2s cubic-bezier(.16, 1, .3, 1), background .2s ease, border-color .2s ease, box-shadow .2s ease;
       }
       :host([data-theme="dark"]) .launcher {
-        border-color: #343437;
-        background: #1c1c1e;
-        box-shadow: 0 18px 38px -20px rgba(0, 0, 0, .8);
+        border-color: #444746;
+        background: #1e1f20;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 2px 6px 2px rgba(0, 0, 0, .3);
       }
       .launcher:hover {
-        transform: translateY(-2px) scale(1.03);
-        border-color: rgba(179, 59, 77, .35);
+        transform: translateY(-1px);
+        border-color: #0b57d0;
         background: #ffffff;
+        box-shadow: 0 4px 8px 3px rgba(60, 64, 67, .08), 0 1px 3px rgba(60, 64, 67, .14);
       }
       :host([data-theme="dark"]) .launcher:hover {
-        border-color: rgba(226, 119, 132, .4);
-        background: #242427;
+        border-color: #a8c7fa;
+        background: #282a2c;
       }
-      .launcher img { width: 40px; height: 40px; border-radius: 50%; object-fit: contain; }
+      .launcher img { width: 38px; height: 38px; border-radius: 50%; object-fit: contain; }
       .launcher .dot {
         position: absolute;
         right: 4px;
@@ -88,9 +89,9 @@
         height: 8px;
         border: 2px solid #ffffff;
         border-radius: 50%;
-        background: #b33b4d;
+        background: #188038;
       }
-      :host([data-theme="dark"]) .launcher .dot { border-color: #1c1c1e; background: #e27784; }
+      :host([data-theme="dark"]) .launcher .dot { border-color: #1e1f20; background: #81c995; }
       .wrap.is-opening {
         transform-origin: top right;
         animation: wrap-in .28s cubic-bezier(.16, 1, .3, 1) backwards;
@@ -115,8 +116,8 @@
         from { opacity: 0; transform: scale(.82); }
       }
       @media (max-width: 480px) {
-        .wrap { top: 8px; right: 8px; width: calc(100vw - 16px); height: calc(100vh - 16px); border-radius: 22px; }
-        .wrap.is-minimized { height: 56px; }
+        .wrap { top: 8px; right: 8px; width: calc(100vw - 16px); height: calc(100vh - 16px); border-radius: 24px; }
+        .wrap.is-minimized { height: 60px; }
         .launcher { top: 10px; right: 10px; }
       }
       @media (prefers-reduced-motion: reduce) {

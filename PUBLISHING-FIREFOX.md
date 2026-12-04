@@ -1,12 +1,12 @@
 # Lychee-Chat · Firefox AMO 发布指南
 
-本文对应 Firefox 版本 `0.6.6`，目标是把扩展发布到 [Add-ons for Firefox（AMO）](https://addons.mozilla.org/developers/)。
+本文对应 Firefox 版本 `0.6.7`，目标是把扩展发布到 [Add-ons for Firefox（AMO）](https://addons.mozilla.org/developers/)。
 
 ## 1. 发布前确认
 
 - Firefox 最低版本：**142**
 - 扩展 ID：`lychee-chat@lycheeledger.cn`
-- 扩展包：`lychee-chat-firefox-0.6.6.zip`
+- 扩展包：`lychee-chat-firefox-0.6.7.zip`
 - 隐私政策：https://lycheeledger.cn/web/lychee-chat-privacy
 - 支持邮箱：help@lycheeledger.cn
 - 许可证：MIT
@@ -56,8 +56,8 @@ Lychee 不运营中转服务器，不接收、不存储这些数据。第三方�
 在项目根目录执行：
 
 ```bash
-rm -f ../lychee-chat-firefox-0.6.6.zip
-zip -r ../lychee-chat-firefox-0.6.6.zip . \
+rm -f ../lychee-chat-firefox-0.6.7.zip
+zip -r ../lychee-chat-firefox-0.6.7.zip . \
   -x "store/*" "PUBLISHING*.md" "*.zip" ".DS_Store" ".git/*"
 ```
 
@@ -93,7 +93,7 @@ npx web-ext lint --source-dir .
 - **主页**：https://github.com/hwc-cell/lychee-chat
 - **支持邮箱**：help@lycheeledger.cn
 - **图标**：`store/store-icon-128.png`
-- **截图**：上传 0.6.6 当前界面的 1280×800 截图，至少包含设置页、聊天窗和深色模式；不要沿用旧版本界面截图
+- **截图**：上传 0.6.7 当前界面的 1280×800 截图，至少包含设置页、聊天窗和深色模式；不要沿用旧版本界面截图
 
 详细说明可参考 [README.md](README.md) 与 [PUBLISHING.md](PUBLISHING.md) 的功能描述。不要使用包含 API Key、真实聊天记录或个人数据的截图。
 
@@ -125,7 +125,7 @@ npx web-ext lint --source-dir .
 
 本地临时加载不需要 AMO 签名，但 Firefox 退出后扩展会被移除。
 
-## 9. 从旧版本更新到 0.6.6
+## 9. 从旧版本更新到 0.6.7
 
 AMO 用扩展 ID 识别同一个扩展，本项目始终使用：
 
@@ -133,29 +133,28 @@ AMO 用扩展 ID 识别同一个扩展，本项目始终使用：
 lychee-chat@lycheeledger.cn
 ```
 
-不要删除旧条目，也不要为 0.6.6 改用新的扩展 ID，否则 Firefox 不会把新版本识别为升级。
+不要删除旧条目，也不要为 0.6.7 改用新的扩展 ID，否则 Firefox 不会把新版本识别为升级。
 
 ### 9.1 已在 AMO 公开列表
 
 1. 登录 [Developer Hub](https://addons.mozilla.org/developers/)。
 2. 进入 **My Add-ons → Lychee-Chat**。
 3. 点击 **Upload New Version**。
-4. 上传 `lychee-chat-firefox-0.6.6.zip`。
+4. 上传 `lychee-chat-firefox-0.6.7.zip`。
 5. 确认版本渠道为 **On this site**（listed），并按页面提示提交审核。
 6. 在版本说明中填写：
 
    ```text
-   Lychee-Chat 0.6.6
-   - 提升 OpenAI 与 OpenAI 兼容接口的模型、端点和输出参数兼容性
-   - 自定义接口可以直接填写完整的 /chat/completions 地址
-   - 自动识别更多厂商返回的 reasoning、thinking 和 thought 内容
-   - 网关拒绝 max_tokens 等额度参数时自动重试一次
-   - 改进 Gemini 安全拦截、空内容和常见 HTTP 错误的提示
+   Lychee-Chat 0.6.7
+   - 设置页和聊天窗改为 Material 3 风格，统一浅色与深色主题
+   - 新增响应式侧边导航、圆角卡片、胶囊按钮和 Material 控件
+   - 保留消息、联网搜索、深度思考、会话、导入、附件和上下文压缩等全部功能
+   - 适配 1440、390 和 320 宽度，界面字体使用本地 Roboto
    ```
 
 7. 审核通过后，AMO 会发布新版本，已安装用户会在 Firefox 中自动收到更新。
 
-同一个版本号不能重复上传。如果 0.6.6 的审核被拒绝并需要重新提交，请先把 `manifest.json` 提升到 `0.6.7`，再重新打包上传。
+同一个版本号不能重复上传。如果 0.6.7 的审核被拒绝并需要重新提交，请先把 `manifest.json` 提升到 `0.6.8`，再重新打包上传。
 
 ### 9.2 之前是 On your own / Unlisted
 
@@ -168,15 +167,15 @@ lychee-chat@lycheeledger.cn
 3. 如果现有条目没有渠道选择，不要新建一个不同 ID 的扩展。先在 Developer Hub 检查该条目的分发设置；仍无 listed 选项时联系 AMO 支持，说明希望保留同一个 add-on ID 并添加公开渠道。
 4. 公开版本审核通过后，在 AMO 搜索检查一次；搜索不到就继续在开发者后台查看条目状态，而不是重复创建扩展。
 
-如果只需要一个新的私人签名 XPI、不要求出现在商店，选择 **On your own** 上传 0.6.6；签名完成后下载 XPI 自行分发即可。
+如果只需要一个新的私人签名 XPI、不要求出现在商店，选择 **On your own** 上传 0.6.7；签名完成后下载 XPI 自行分发即可。
 
 ### 9.3 更新后的检查
 
-- AMO 版本号显示 `0.6.6`
+- AMO 版本号显示 `0.6.7`
 - 文件状态为已签名或已公开
 - 隐私政策链接可访问
 - 扩展管理页显示 Lychee-Chat，且扩展 ID 未改变
-- 已安装旧版本的 Firefox 能检测到 0.6.6 更新
+- 已安装旧版本的 Firefox 能检测到 0.6.7 更新
 
 ## 10. 常见审核问题
 
