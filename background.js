@@ -95,8 +95,8 @@ ext.action.onClicked.addListener(async (tab) => {
         `fallback.html?reason=${encodeURIComponent(error?.message || "注入失败")}&url=${encodeURIComponent(tab.url || "")}`
       ),
       type: "popup",
-      width: 480,
-      height: 520,
+      width: 520,
+      height: 640,
       focused: true
     }).catch(() => {});
   }
@@ -104,7 +104,7 @@ ext.action.onClicked.addListener(async (tab) => {
 
 async function flashBadge(tabId) {
   try {
-    await ext.action.setBadgeBackgroundColor({ tabId, color: "#b5432d" });
+    await ext.action.setBadgeBackgroundColor({ tabId, color: "#d93025" });
     await ext.action.setBadgeText({ tabId, text: "!" });
     setTimeout(() => ext.action.setBadgeText({ tabId, text: "" }).catch(() => {}), 1800);
   } catch {}
