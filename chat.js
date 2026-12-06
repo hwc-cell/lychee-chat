@@ -96,6 +96,7 @@ const captureLabel = $("#captureLabel");
 const webSearchToggle = $("#webSearchToggle");
 const thinkingToggle = $("#thinkingToggle");
 const chatToast = $("#chatToast");
+const composerEl = $(".composer");
 const minimizeButton = $("#minimizeBtn");
 const demoNotice = $("#demoNotice");
 const errorNotice = $("#errorNotice");
@@ -288,7 +289,17 @@ function truncate(text, max) {
   return value.length > max ? `${value.slice(0, max)}…` : value;
 }
 
+function positionChatToast() {
+  if (chatWindow.classList.contains("is-minimized")) {
+    chatToast.style.bottom = "12px";
+    return;
+  }
+  const height = composerEl?.getBoundingClientRect().height || 0;
+  chatToast.style.bottom = height ? `${Math.round(height + 10)}px` : "";
+}
+
 function showChatToast(message, warning = false) {
+  positionChatToast();
   chatToast.textContent = message;
   chatToast.classList.toggle("is-warn", warning);
   chatToast.classList.add("is-visible");
@@ -2143,12 +2154,31 @@ function bindEvents() {
   let minimized = false;
   minimizeIcon = minimizeButton.innerHTML;
 
-  minimizeButton.addEventListener("click", () => {
-    minimized = !minimized;
+  function setChatMinimized(value) {
+    minimized = Boolean(value);
     chatWindow.classList.toggle("is-minimized", minimized);
     minimizeButton.innerHTML = minimized ? expandIcon : minimizeIcon;
     minimizeButton.title = minimized ? "展开" : "最小化";
     minimizeButton.setAttribute("aria-label", minimized ? "展开聊天窗口" : "最小化");
+    for (const element of [contextStrip, messagesEl, demoNotice, errorNotice, composerEl]) {
+      if (element) element.inert = minimized;
+    }
+    if (minimized && chatToast.classList.contains("is-visible")) {
+      clearTimeout(toastTimer);
+      chatToast.classList.remove("is-visible");
+    } else if (chatToast.classList.contains("is-visible")) {
+      positionChatToast();
+    }
+  }
+
+  if (composerEl && typeof ResizeObserver === "function") {
+    new ResizeObserver(() => {
+      if (chatToast.classList.contains("is-visible")) positionChatToast();
+    }).observe(composerEl);
+  }
+
+  minimizeButton.addEventListener("click", () => {
+    setChatMinimized(!minimized);
     closeSessions();
     closeContext();
     if (EMBEDDED) postToParent({ type: "resize", minimized });
@@ -2186,11 +2216,7 @@ function bindEvents() {
     }
 
     if (data.type === "expand") {
-      minimized = false;
-      chatWindow.classList.remove("is-minimized");
-      minimizeButton.innerHTML = minimizeIcon;
-      minimizeButton.title = "最小化";
-      minimizeButton.setAttribute("aria-label", "最小化");
+      setChatMinimized(false);
     }
   });
 

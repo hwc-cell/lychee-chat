@@ -3614,3 +3614,38 @@ html.embedded[data-theme] .chat-window.is-minimized {
     display: none;
   }
 }
+
+html[data-theme] .chat-window.is-minimized .context-strip {
+  display: flex;
+}
+
+html[data-theme] .chat-window.is-minimized .messages {
+  display: block;
+}
+
+html[data-theme] .chat-window.is-minimized .composer {
+  display: block;
+}
+
+html[data-theme] .message.assistant:has(.typing-bubble) {
+  animation: lychee-typing-in .22s var(--ease-out) backwards;
+}
+
+@keyframes lychee-typing-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (min-width: 401px) and (max-width: 430px) {
+  html[data-theme] .chat-online {
+    display: inline-flex;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme] .message.assistant:has(.typing-bubble) {
+    animation: none;
+  }
+}
