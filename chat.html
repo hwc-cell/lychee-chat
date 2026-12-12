@@ -178,10 +178,15 @@
           </button>
         </div>
       </div>
-      <button class="session-title" id="sessionTitleBtn" type="button" title="查看会话列表">
-        <span id="sessionTitle">新会话</span>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7 9.5 5 5 5-5"/></svg>
-      </button>
+      <div class="session-title-row">
+        <button class="session-title" id="sessionTitleBtn" type="button" title="查看会话列表，可重命名">
+          <span id="sessionTitle">新会话</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7 9.5 5 5 5-5"/></svg>
+        </button>
+        <button class="session-title-edit" id="renameTitleBtn" type="button" title="重命名标题" aria-label="重命名标题">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20h4l11-11-4-4L4 16v4ZM13.5 6.5l4 4"/></svg>
+        </button>
+      </div>
       <div class="model-line">
         <span class="model-provider-badge" id="modelProviderBadge" hidden><img id="modelProviderIcon" alt=""></span>
         <span class="model-pip" id="modelPip"></span>

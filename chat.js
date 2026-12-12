@@ -59,6 +59,7 @@ let searchQuery = "";
 let minimizeIcon = null;
 let toastTimer = null;
 const pendingCaptures = new Map();
+const titleRequests = new Set();
 const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
 
 const chatWindow = $("#chatWindow");
@@ -195,6 +196,16 @@ function roleMessages(session) {
   return session ? session.messages.filter((message) => message.role) : [];
 }
 
+function normalizeTitleSource(session) {
+  if (!session || typeof session !== "object") return session;
+  if (!session.titleSource) {
+    session.titleSource = session.importedFrom
+      ? "imported"
+      : (roleMessages(session).length ? "existing" : "empty");
+  }
+  return session;
+}
+
 function nowTime() {
   return new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
 }
@@ -312,6 +323,7 @@ function makeSession() {
   return {
     id: makeId(),
     title: "新会话",
+    titleSource: "empty",
     preview: "开始一段新对话",
     pinned: false,
     createdAt: now,
@@ -765,13 +777,13 @@ function absorbRemoteSessions(remote) {
     if (deleted[session.id]) continue;
     const local = map.get(session.id);
     if (!local) {
-      map.set(session.id, session);
+      map.set(session.id, normalizeTitleSource(session));
       listChanged = true;
       continue;
     }
     if (session.id === streamingId) continue;
     if ((Number(session.updatedAt) || 0) > (Number(local.updatedAt) || 0)) {
-      map.set(session.id, session);
+      map.set(session.id, normalizeTitleSource(session));
       listChanged = true;
     }
   }
@@ -1237,15 +1249,23 @@ function renderSessions() {
       if (editingSessionId !== id) return;
       const session = sessionsState.items.find((item) => item.id === id);
       const title = renameInput.value.trim();
-      if (session && title && title !== session.title) {
-        session.title = title;
-        session.updatedAt = Date.now();
+      let renamed = false;
+      if (session && title) {
+        if (title !== session.title) {
+          session.title = title;
+          session.updatedAt = Date.now();
+          renamed = true;
+        }
+        if (session.titleSource !== "manual") {
+          session.titleSource = "manual";
+          renamed = true;
+        }
       }
       editingSessionId = null;
       saveSessions();
       renderSessions();
       updateHeader();
-      showChatToast("会话已重命名");
+      if (renamed) showChatToast("会话已重命名");
     });
   }
 }
@@ -1343,7 +1363,8 @@ function openOptionsPage() {
   else window.open("options.html", "_blank");
 }
 
-function openSessions() {
+function openSessions(options = {}) {
+  const focusRename = options?.focusRename === true;
   closeContext();
   renderSessions();
   sessionsDrawer.inert = false;
@@ -1351,7 +1372,16 @@ function openSessions() {
   sessionsDrawer.setAttribute("aria-hidden", "false");
   sessionScrim.classList.add("is-open");
   requestAnimationFrame(() => {
-    if (sessionsDrawer.classList.contains("is-open")) $("#closeSessions").focus();
+    if (!sessionsDrawer.classList.contains("is-open")) return;
+    if (focusRename) {
+      const input = sessionList.querySelector(".session-rename-input");
+      if (input) {
+        input.focus();
+        input.select();
+        return;
+      }
+    }
+    $("#closeSessions").focus();
   });
 }
 
@@ -1626,6 +1656,58 @@ function maybeAutoCompress(session) {
   }
 }
 
+function firstRoundExchange(session) {
+  const messages = roleMessages(session);
+  const firstUserIndex = messages.findIndex((message) =>
+    message.role === "user" && String(message.text || "").trim()
+  );
+  if (firstUserIndex < 0) return null;
+  const firstAssistant = messages
+    .slice(firstUserIndex + 1)
+    .find((message) => message.role === "assistant" && String(message.text || "").trim());
+  if (!firstAssistant) return null;
+  return {
+    question: String(messages[firstUserIndex].text).trim(),
+    answer: String(firstAssistant.text).trim()
+  };
+}
+
+function maybeGenerateSessionTitle(session, providerId, modelId, providerFormat) {
+  if (!session || session.titleSource !== "fallback" || providerFormat === "demo") return;
+  if (titleRequests.has(session.id)) return;
+  const exchange = firstRoundExchange(session);
+  if (!exchange) return;
+  titleRequests.add(session.id);
+  ext.runtime.sendMessage({
+    type: "LYCHEE_GENERATE_TITLE",
+    question: exchange.question,
+    answer: exchange.answer,
+    providerId,
+    model: modelId
+  })
+    .then((response) => {
+      if (!sessionsState.items.some((item) => item.id === session.id)) return;
+      if (session.titleSource !== "fallback") return;
+      const title = String(response?.title || "").trim();
+      if (!response?.ok || !title) throw new Error(response?.error || "标题生成失败");
+      session.title = title;
+      session.titleSource = "generated";
+      session.updatedAt = Date.now();
+      saveSessions();
+      if (sessionsState.activeId === session.id) updateHeader();
+      if (!editingSessionId) renderSessions();
+    })
+    .catch(() => {
+      if (sessionsState.items.some((item) => item.id === session.id) && session.titleSource === "fallback") {
+        session.titleSource = "failed";
+        saveSessions();
+      }
+    })
+    .finally(() => {
+      titleRequests.delete(session.id);
+    });
+}
+
 function ensureAssistantDraft(stream) {
   if (stream.message) return stream.message;
   typingSessionId = null;
@@ -1710,6 +1792,7 @@ function finalizeStream(stream, { aborted = false, error = null, fullText = "" }
     showChatToast("已停止生成");
   } else {
     clearChatError();
+    maybeGenerateSessionTitle(stream.session, stream.providerId, stream.modelId, stream.providerFormat);
     maybeAutoCompress(stream.session);
   }
   try {
@@ -1723,7 +1806,10 @@ function startChatStream(payload, session) {
     message: null,
     port: null,
     finished: false,
-    modelLabel: activeModelLabel()
+    modelLabel: activeModelLabel(),
+    providerId: provider?.id || null,
+    modelId: activeModel?.id || provider?.selectedModel || null,
+    providerFormat: provider?.format || null
   };
   activeStream = stream;
   typingSessionId = session.id;
@@ -1859,7 +1945,10 @@ async function sendMessage() {
   };
   markMessageEntering(userMessage);
   session.messages.push(userMessage);
-  if (session.title === "新会话") session.title = truncate(text, 18);
+  if (messageCount === 0 && (session.titleSource === "empty" || session.title === "新会话")) {
+    session.title = truncate(text, 18);
+    session.titleSource = "fallback";
+  }
   session.preview = truncate(text, 46);
   session.updatedAt = Date.now();
   typingSessionId = session.id;
@@ -1932,6 +2021,16 @@ function bindEvents() {
   bindWindowDrag();
   $("#sessionsBtn").addEventListener("click", openSessions);
   $("#sessionTitleBtn").addEventListener("click", openSessions);
+  $("#renameTitleBtn").addEventListener("click", () => {
+    const session = activeSession();
+    if (!session) return;
+    session.titleSource = "manual";
+    saveSessions();
+    editingSessionId = session.id;
+    searchQuery = "";
+    sessionSearch.value = "";
+    openSessions({ focusRename: true });
+  });
   $("#closeSessions").addEventListener("click", closeSessions);
   sessionScrim.addEventListener("click", closeSessions);
   contextStrip.addEventListener("click", () => {
@@ -1990,6 +2089,8 @@ function bindEvents() {
         showChatToast(session.pinned ? "会话已置顶" : "已取消置顶");
       }
       if (action.dataset.action === "rename") {
+        session.titleSource = "manual";
+        saveSessions();
         editingSessionId = session.id;
         searchQuery = "";
         sessionSearch.value = "";
@@ -2260,7 +2361,7 @@ async function loadAll() {
       const deleted = pruneDeletedSessions(loadedSessions.deleted);
       sessionsState = {
         activeId: loadedSessions.activeId || null,
-        items: (loadedSessions.items || []).filter((session) => !deleted[session.id]),
+        items: (loadedSessions.items || []).filter((session) => !deleted[session.id]).map(normalizeTitleSource),
         deleted
       };
     }

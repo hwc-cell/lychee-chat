@@ -259,6 +259,7 @@ export function deepseekSessionToLocal(raw, meta) {
   return {
     id,
     title: String(raw?.title || meta?.title || firstUser?.text || "DeepSeek 对话").trim().slice(0, 80) || "DeepSeek 对话",
+    titleSource: "imported",
     preview: lastText.replace(/\s+/g, " ").trim().slice(0, 46) || "已导入 DeepSeek 对话",
     pinned: Boolean(raw?.pinned ?? meta?.pinned),
     createdAt,

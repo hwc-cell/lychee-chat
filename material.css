@@ -3837,3 +3837,56 @@ html[data-theme] .config-extras .privacy-note {
     padding: 0 18px 18px;
   }
 }
+
+html[data-theme] .session-title-row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin-top: 10px;
+}
+
+html[data-theme] .session-title-row .session-title {
+  min-width: 0;
+  max-width: calc(100% - 32px);
+  margin-top: 0;
+}
+
+html[data-theme] .session-title-row .session-title span {
+  min-width: 0;
+}
+
+html[data-theme] .session-title-edit {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  opacity: .72;
+  transition: background .16s ease, color .16s ease, opacity .16s ease;
+}
+
+html[data-theme] .session-title-edit:hover {
+  background: var(--surface-2);
+  color: var(--accent);
+  opacity: 1;
+}
+
+html[data-theme] .session-title-edit:active {
+  transform: scale(.93);
+}
+
+html[data-theme] .session-title-edit svg {
+  width: 14px;
+  height: 14px;
+}
+
+html[data-theme] .chat-window.is-minimized .session-title-row {
+  display: none;
+}

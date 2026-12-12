@@ -25,6 +25,41 @@ const DEMO_REPLY_TEXT =
   "- 表单区域可以沿用 8pt 间距，卡片内边距再增加 4px。\n\n" +
   "配置真实模型后，我会基于你的实际页面给出更具体的建议。";
 
+function titlePrompt(question, answer) {
+  return [
+    "请根据下面这段对话的第一轮问答，生成一个适合作为会话标题的短语。",
+    "要求：",
+    "- 使用与用户提问相同的语言",
+    "- 突出具体主题、页面或任务，不要照抄原句",
+    "- 6 到 18 个汉字为宜，最多 28 个字符",
+    "- 只输出标题本身，不要引号、编号、Markdown 或解释",
+    "",
+    "用户提问：",
+    String(question || "").trim().slice(0, 1600),
+    "",
+    "助手回答：",
+    String(answer || "").trim().slice(0, 3000)
+  ].join("\n");
+}
+
+function cleanGeneratedTitle(value) {
+  const normalize = (line) => line
+    .replace(/^(?:[-*•]|\d{1,2}[.)、])\s+/, "")
+    .replace(/^["'“”‘’《》「」【】\[\]()（）`*_~]+|["'“”‘’《》「」【】\[\]()（）`*_~]+$/g, "")
+    .replace(/^(?:会话)?标题\s*[:：]\s*/i, "")
+    .replace(/^title\s*[:：]\s*/i, "")
+    .replace(/^#+\s*/, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[。.!！?？,，;；:：]+$/g, "")
+    .trim();
+  const title = String(value || "")
+    .split(/\r?\n/)
+    .map((part) => normalize(part.trim()))
+    .find(Boolean) || "";
+  return [...title].slice(0, 28).join("").trim();
+}
+
 function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -200,6 +235,20 @@ async function getActiveProvider() {
   return {
     ...provider,
     apiKey: lycheeSecrets?.providers?.[providerId]?.apiKey || ""
+  };
+}
+
+async function getProviderById(providerId) {
+  const { lycheeSettings, lycheeSecrets } = await ext.storage.local.get([
+    SETTINGS_KEY,
+    SECRETS_KEY
+  ]);
+  const id = String(providerId || "").trim();
+  const provider = id ? lycheeSettings?.providers?.[id] : null;
+  if (!provider) throw new Error("生成标题时找不到当前对话使用的提供商");
+  return {
+    ...provider,
+    apiKey: lycheeSecrets?.providers?.[id]?.apiKey || ""
   };
 }
 
@@ -380,6 +429,30 @@ ext.runtime.onMessage.addListener((message, sender, sendResponse) => {
           error: detail.slice(0, 300)
         };
       }
+    })()
+      .then((result) => sendResponse({ ok: true, ...result }))
+      .catch((error) => sendResponse({ ok: false, error: error.message || String(error) }));
+    return true;
+  }
+
+  if (message.type === "LYCHEE_GENERATE_TITLE") {
+    (async () => {
+      const question = String(message.question || "").trim();
+      const answer = String(message.answer || "").trim();
+      if (!question || !answer) return { title: "" };
+      const provider = await getProviderById(message.providerId);
+      const model = String(message.model || provider.selectedModel || "").trim();
+      if (!model || provider.format === "demo") return { title: "" };
+      await assertHostPermission(provider.baseUrl);
+      const text = await runProviderChat({
+        provider,
+        model,
+        messages: [{ role: "user", text: titlePrompt(question, answer) }],
+        maxTokens: 512,
+        thinking: provider.id === "deepseek" ? false : null,
+        timeoutMs: 20000
+      });
+      return { title: cleanGeneratedTitle(text) };
     })()
       .then((result) => sendResponse({ ok: true, ...result }))
       .catch((error) => sendResponse({ ok: false, error: error.message || String(error) }));
