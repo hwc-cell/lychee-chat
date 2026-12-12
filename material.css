@@ -3649,3 +3649,191 @@ html[data-theme] .message.assistant:has(.typing-bubble) {
     animation: none;
   }
 }
+
+/* ===== Settings layout refinement ===== */
+html[data-theme] .config-body {
+  grid-template-columns: minmax(0, 1.45fr) minmax(310px, .85fr);
+  gap: 26px;
+  padding: 24px 26px;
+}
+
+html[data-theme] .form-col {
+  padding: 0;
+  border-right: 0;
+  background: transparent;
+}
+
+html[data-theme] .side-col {
+  display: block;
+  padding: 0;
+  background: transparent;
+}
+
+html[data-theme] .side-col .vision-panel {
+  background: var(--surface-2);
+}
+
+html[data-theme] .config-extras {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr);
+  gap: 14px;
+  padding: 0 26px 24px;
+}
+
+html[data-theme] .config-extras .page-entry-panel {
+  height: 100%;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+html[data-theme] .config-extras .privacy-note {
+  height: 100%;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--line));
+  border-radius: 20px;
+  background: var(--accent-soft);
+  color: var(--ink-2);
+}
+
+html[data-theme] .switch-line .switch {
+  width: 40px;
+  height: 24px;
+  border: 0;
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 2px var(--line-strong);
+}
+
+html[data-theme] .switch-line .switch::after {
+  top: 4px;
+  left: 4px;
+  width: 16px;
+  height: 16px;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .22);
+}
+
+html[data-theme] .switch-line input:checked + .switch {
+  border: 0;
+  background: var(--accent);
+  box-shadow: none;
+}
+
+html[data-theme] .switch-line input:checked + .switch::after {
+  transform: translateX(16px);
+  background: var(--accent-ink);
+}
+
+html[data-theme] .switch-line input:disabled + .switch {
+  opacity: .5;
+}
+
+html[data-theme] .vision-panel .switch-line input:disabled + .switch {
+  opacity: 1;
+  background: color-mix(in srgb, var(--accent) 56%, var(--surface));
+  box-shadow: none;
+}
+
+html[data-theme] .vision-panel .switch-line input:disabled + .switch::after {
+  transform: translateX(16px);
+  background: var(--accent-ink);
+  opacity: .9;
+}
+
+html[data-theme] .switch-line input:focus-visible + .switch {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (max-width: 1180px) {
+  html[data-theme] .config-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    padding: 22px 22px;
+  }
+
+  html[data-theme] .side-col {
+    display: block;
+  }
+
+  html[data-theme] .config-extras {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding: 0 22px 22px;
+  }
+}
+
+@media (max-width: 820px) {
+  html[data-theme] .config-body {
+    padding: 18px;
+  }
+
+  html[data-theme] .config-extras {
+    grid-template-columns: 1fr;
+    padding: 0 18px 18px;
+  }
+
+  html[data-theme] .config-extras .page-entry-panel,
+  html[data-theme] .config-extras .privacy-note {
+    height: auto;
+  }
+}
+
+/* Final settings composition: balanced rail and compact extras */
+html[data-theme] .side-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0;
+  background: transparent;
+}
+
+html[data-theme] .vision-rule {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+html[data-theme] .vision-rule svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--accent);
+}
+
+html[data-theme] .config-extras {
+  display: block;
+  padding: 0 26px 24px;
+}
+
+html[data-theme] .config-extras .privacy-note {
+  height: auto;
+  padding: 16px 18px;
+  align-items: center;
+}
+
+@media (max-width: 1180px) {
+  html[data-theme] .side-col {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 0;
+  }
+
+  html[data-theme] .config-extras {
+    padding: 0 22px 22px;
+  }
+}
+
+@media (max-width: 820px) {
+  html[data-theme] .config-extras {
+    padding: 0 18px 18px;
+  }
+}

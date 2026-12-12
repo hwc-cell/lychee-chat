@@ -57,7 +57,7 @@
         <span class="theme-icon" data-theme-icon></span>
         <span data-theme-label>跟随系统</span>
       </button>
-      <p class="version">Lychee-Chat v0.6.9 · Chrome / Firefox</p>
+      <p class="version">Lychee-Chat v0.6.10 · Chrome / Firefox</p>
     </div>
   </aside>
 
@@ -190,7 +190,10 @@
               <h3>视觉能力确认</h3>
               <p>每轮对话都会发送截图，因此只能选用支持图片输入的模型。</p>
               <div class="selected-model-card" id="selectedModelCard"></div>
-              <label class="switch-line switch-strong"><input type="checkbox" checked disabled><span class="switch"></span><span>仅允许视觉模型参与对话</span></label>
+              <div class="vision-rule">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 10.5V8.5a5 5 0 0 1 10 0v2"/><rect x="5.5" y="10.5" width="13" height="9" rx="2"/></svg>
+                <span>仅允许视觉模型参与对话</span>
+              </div>
             </div>
             <div class="page-entry-panel">
               <div class="page-entry-head">
@@ -209,11 +212,14 @@
               </label>
               <p class="page-entry-foot">关闭后，仍可点击浏览器工具栏的 Lychee-Chat 图标打开聊天。更改立即生效。</p>
             </div>
-            <div class="privacy-note">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3.7 19 6.6v5.2c0 4.2-2.8 7.1-7 8.5-4.2-1.4-7-4.3-7-8.5V6.6L12 3.7Z"/><path d="m9.2 11.9 1.9 1.9 3.8-3.9"/></svg>
-              <p><strong>配置只存在本机。</strong> API Key 保存在浏览器扩展存储中；截图只在发送消息时捕获，并随请求发送给你配置的模型提供商。</p>
-            </div>
           </aside>
+        </div>
+
+        <div class="config-extras">
+          <div class="privacy-note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3.7 19 6.6v5.2c0 4.2-2.8 7.1-7 8.5-4.2-1.4-7-4.3-7-8.5V6.6L12 3.7Z"/><path d="m9.2 11.9 1.9 1.9 3.8-3.9"/></svg>
+            <p><strong>配置只存在本机。</strong> API Key 保存在浏览器扩展存储中；截图只在发送消息时捕获，并随请求发送给你配置的模型提供商。</p>
+          </div>
         </div>
 
         <div class="panel-footer">
