@@ -201,7 +201,7 @@ function normalizeTitleSource(session) {
   if (!session.titleSource) {
     session.titleSource = session.importedFrom
       ? "imported"
-      : (roleMessages(session).length ? "existing" : "empty");
+      : (roleMessages(session).length || (session.title && session.title !== "新会话") ? "existing" : "empty");
   }
   return session;
 }
@@ -1250,16 +1250,11 @@ function renderSessions() {
       const session = sessionsState.items.find((item) => item.id === id);
       const title = renameInput.value.trim();
       let renamed = false;
-      if (session && title) {
-        if (title !== session.title) {
-          session.title = title;
-          session.updatedAt = Date.now();
-          renamed = true;
-        }
-        if (session.titleSource !== "manual") {
-          session.titleSource = "manual";
-          renamed = true;
-        }
+      if (session && title && title !== session.title) {
+        session.title = title;
+        session.titleSource = "manual";
+        session.updatedAt = Date.now();
+        renamed = true;
       }
       editingSessionId = null;
       saveSessions();
@@ -1678,21 +1673,37 @@ function maybeGenerateSessionTitle(session, providerId, modelId, providerFormat)
   const exchange = firstRoundExchange(session);
   if (!exchange) return;
   titleRequests.add(session.id);
-  ext.runtime.sendMessage({
-    type: "LYCHEE_GENERATE_TITLE",
-    question: exchange.question,
-    answer: exchange.answer,
-    providerId,
-    model: modelId
-  })
+  let request;
+  try {
+    request = ext.runtime.sendMessage({
+      type: "LYCHEE_GENERATE_TITLE",
+      question: exchange.question,
+      answer: exchange.answer,
+      providerId,
+      model: modelId
+    });
+  } catch {
+    titleRequests.delete(session.id);
+    if (session.titleSource === "fallback") {
+      session.titleSource = "failed";
+      saveSessions();
+    }
+    return;
+  }
+  Promise.resolve(request)
     .then((response) => {
       if (!sessionsState.items.some((item) => item.id === session.id)) return;
       if (session.titleSource !== "fallback") return;
       const title = String(response?.title || "").trim();
       if (!response?.ok || !title) throw new Error(response?.error || "标题生成失败");
+      const previousTitle = session.title;
       session.title = title;
       session.titleSource = "generated";
       session.updatedAt = Date.now();
+      if (editingSessionId === session.id) {
+        const input = sessionList.querySelector(".session-rename-input");
+        if (input && input.value === previousTitle) input.value = title;
+      }
       saveSessions();
       if (sessionsState.activeId === session.id) updateHeader();
       if (!editingSessionId) renderSessions();
@@ -2024,8 +2035,6 @@ function bindEvents() {
   $("#renameTitleBtn").addEventListener("click", () => {
     const session = activeSession();
     if (!session) return;
-    session.titleSource = "manual";
-    saveSessions();
     editingSessionId = session.id;
     searchQuery = "";
     sessionSearch.value = "";
@@ -2089,8 +2098,6 @@ function bindEvents() {
         showChatToast(session.pinned ? "会话已置顶" : "已取消置顶");
       }
       if (action.dataset.action === "rename") {
-        session.titleSource = "manual";
-        saveSessions();
         editingSessionId = session.id;
         searchQuery = "";
         sessionSearch.value = "";
