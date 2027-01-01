@@ -505,7 +505,9 @@ function buildRequest(provider, model, normalizedMessages, images = [], maxToken
 }
 
 function normalizeSearchEndpoint(baseUrl) {
-  const base = normalizeBase(baseUrl);
+  const base = normalizeBase(baseUrl)
+    .replace(/\/chat\/completions\/?$/i, "")
+    .replace(/\/models\/?$/i, "");
   return /\/v1$/i.test(base) ? `${base}/tools/search` : `${base}/v1/tools/search`;
 }
 
@@ -573,9 +575,9 @@ function reasoningDetailsText(details) {
 
 function openAiReasoningText(source) {
   if (!source || typeof source !== "object") return "";
-  if (typeof source.reasoning_content === "string") return source.reasoning_content;
-  if (typeof source.reasoning === "string") return source.reasoning;
-  if (typeof source.reasoning_details === "string") return source.reasoning_details;
+  if (typeof source.reasoning_content === "string" && source.reasoning_content) return source.reasoning_content;
+  if (typeof source.reasoning === "string" && source.reasoning) return source.reasoning;
+  if (typeof source.reasoning_details === "string" && source.reasoning_details) return source.reasoning_details;
   return reasoningDetailsText(source.reasoning_details);
 }
 
@@ -641,7 +643,7 @@ function extractText(format, data) {
   return firstChoice?.text || "";
 }
 
-export async function runProviderChat({ provider, model, messages, screenshotDataUrl, attachments = [], maxTokens = 1600, webSearch = false, searchContext = "", thinking = null, timeoutMs = 90000 }) {
+export async function runProviderChat({ provider, model, messages, screenshotDataUrl, attachments = [], maxTokens = 1600, contextSummary = "", webSearch = false, searchContext = "", thinking = null, timeoutMs = 90000 }) {
   if (!model) throw new Error("还没有选择模型");
   const normalizedMessages = normalizeMessages(messages);
   const images = [];
@@ -651,7 +653,7 @@ export async function runProviderChat({ provider, model, messages, screenshotDat
     const image = parseDataUrl(attachment);
     if (image) images.push(image);
   }
-  const { url, options } = buildRequest(provider, model, normalizedMessages, images, maxTokens, { webSearch, searchContext, thinking });
+  const { url, options } = buildRequest(provider, model, normalizedMessages, images, maxTokens, { contextSummary, webSearch, searchContext, thinking });
   const data = await fetchJson(url, options, timeoutMs);
   if (data.error) {
     throw new Error(data.error.message || "模型请求失败");

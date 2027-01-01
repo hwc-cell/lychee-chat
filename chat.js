@@ -58,6 +58,7 @@ let editingSessionId = null;
 let searchQuery = "";
 let minimizeIcon = null;
 let toastTimer = null;
+let chatMinimized = false;
 const pendingCaptures = new Map();
 const titleRequests = new Set();
 const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
@@ -91,6 +92,7 @@ const fileInput = $("#fileInput");
 const pendingAttachmentsEl = $("#pendingAttachments");
 const SEND_ICON = sendBtn.innerHTML;
 const STOP_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>';
+const EXPAND_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 14 6-6 6 6"/></svg>';
 const shotChip = $("#shotChip");
 const captureToggle = $("#captureToggle");
 const captureLabel = $("#captureLabel");
@@ -127,6 +129,8 @@ let deepseekFileName = "";
 let deepseekQuery = "";
 let deepseekSelected = new Set();
 let deepseekBusy = false;
+
+minimizeIcon = minimizeButton.innerHTML;
 
 function activeSession() {
   return sessionsState.items.find((session) => session.id === sessionsState.activeId) || null;
@@ -316,6 +320,26 @@ function showChatToast(message, warning = false) {
   chatToast.classList.add("is-visible");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => chatToast.classList.remove("is-visible"), 3200);
+}
+
+function setChatMinimized(value, notifyParent = true) {
+  const next = Boolean(value);
+  if (chatMinimized === next) return;
+  chatMinimized = next;
+  chatWindow.classList.toggle("is-minimized", chatMinimized);
+  minimizeButton.innerHTML = chatMinimized ? EXPAND_ICON : minimizeIcon;
+  minimizeButton.title = chatMinimized ? "展开" : "最小化";
+  minimizeButton.setAttribute("aria-label", chatMinimized ? "展开聊天窗口" : "最小化");
+  for (const element of [contextStrip, messagesEl, demoNotice, errorNotice, composerEl]) {
+    if (element) element.inert = chatMinimized;
+  }
+  if (chatMinimized && chatToast.classList.contains("is-visible")) {
+    clearTimeout(toastTimer);
+    chatToast.classList.remove("is-visible");
+  } else if (chatToast.classList.contains("is-visible")) {
+    positionChatToast();
+  }
+  if (notifyParent && EMBEDDED) postToParent({ type: "resize", minimized: chatMinimized });
 }
 
 function makeSession() {
@@ -737,7 +761,7 @@ async function runDeepSeekImport() {
 
     closeDeepSeekImport(true);
     showChatToast(skipped
-      ? `已导入 ${imported.length} 个对话，跳过 ${skipped} 个空对话`
+      ? `已导入 ${imported.length} 个对话，跳过 ${skipped} 个不可用会话`
       : `已导入 ${imported.length} 个对话`);
   } catch (error) {
     if (!importPanel.classList.contains("is-open")) {
@@ -1179,7 +1203,7 @@ function sessionRowMarkup(session) {
     return `
       <div class="session-row${active ? " is-active" : ""}" data-session-id="${esc(session.id)}">
         <div class="session-main">
-          <input class="session-rename-input" data-rename-id="${esc(session.id)}" value="${esc(session.title)}" aria-label="重命名会话">
+          <input class="session-rename-input" data-rename-id="${esc(session.id)}" value="${esc(session.title)}" maxlength="80" aria-label="重命名会话">
           <span class="session-row-meta">${esc(timeLabel(session.updatedAt))} · ${count} 条消息</span>
         </div>
       </div>`;
@@ -1192,9 +1216,9 @@ function sessionRowMarkup(session) {
         <span class="session-row-meta">${esc(timeLabel(session.updatedAt))} · ${count} 条消息</span>
       </button>
       <div class="session-actions">
-        <button class="session-action" type="button" data-action="pin" data-id="${esc(session.id)}" title="${session.pinned ? "取消置顶" : "置顶"}">${icons.pin}</button>
-        <button class="session-action" type="button" data-action="rename" data-id="${esc(session.id)}" title="重命名">${icons.edit}</button>
-        <button class="session-action" type="button" data-action="delete" data-id="${esc(session.id)}" title="${busy ? "回复完成后可删除" : "删除"}"${busy ? " disabled" : ""}>${icons.trash}</button>
+        <button class="session-action" type="button" data-action="pin" data-id="${esc(session.id)}" title="${session.pinned ? "取消置顶" : "置顶"}" aria-label="${session.pinned ? "取消置顶" : "置顶"}">${icons.pin}</button>
+        <button class="session-action" type="button" data-action="rename" data-id="${esc(session.id)}" title="重命名" aria-label="重命名">${icons.edit}</button>
+        <button class="session-action" type="button" data-action="delete" data-id="${esc(session.id)}" title="${busy ? "回复完成后可删除" : "删除"}" aria-label="${busy ? "回复完成后可删除" : "删除"}"${busy ? " disabled" : ""}>${icons.trash}</button>
       </div>
     </div>`;
 }
@@ -1234,6 +1258,7 @@ function renderSessions() {
       renameInput.select();
     });
     renameInput.addEventListener("keydown", (event) => {
+      if (event.isComposing) return;
       if (event.key === "Enter") {
         event.preventDefault();
         renameInput.blur();
@@ -1248,7 +1273,7 @@ function renderSessions() {
       const id = renameInput.dataset.renameId;
       if (editingSessionId !== id) return;
       const session = sessionsState.items.find((item) => item.id === id);
-      const title = renameInput.value.trim();
+      const title = renameInput.value.trim().slice(0, 80);
       let renamed = false;
       if (session && title && title !== session.title) {
         session.title = title;
@@ -1258,7 +1283,12 @@ function renderSessions() {
       }
       editingSessionId = null;
       saveSessions();
-      renderSessions();
+      const row = renameInput.closest(".session-row");
+      if (session && row) {
+        row.outerHTML = sessionRowMarkup(session);
+      } else {
+        renderSessions();
+      }
       updateHeader();
       if (renamed) showChatToast("会话已重命名");
     });
@@ -1653,26 +1683,38 @@ function maybeAutoCompress(session) {
 
 function firstRoundExchange(session) {
   const messages = roleMessages(session);
-  const firstUserIndex = messages.findIndex((message) =>
-    message.role === "user" && String(message.text || "").trim()
+  const assistantIndex = messages.findIndex((message) =>
+    message.role === "assistant" && String(message.text || "").trim()
   );
-  if (firstUserIndex < 0) return null;
-  const firstAssistant = messages
-    .slice(firstUserIndex + 1)
-    .find((message) => message.role === "assistant" && String(message.text || "").trim());
-  if (!firstAssistant) return null;
+  if (assistantIndex < 0) return null;
+  let question = "";
+  for (let index = assistantIndex - 1; index >= 0; index -= 1) {
+    if (messages[index].role === "user" && String(messages[index].text || "").trim()) {
+      question = String(messages[index].text).trim();
+      break;
+    }
+  }
+  if (!question) return null;
   return {
-    question: String(messages[firstUserIndex].text).trim(),
-    answer: String(firstAssistant.text).trim()
+    question,
+    answer: String(messages[assistantIndex].text).trim()
   };
 }
 
 function maybeGenerateSessionTitle(session, providerId, modelId, providerFormat) {
   if (!session || session.titleSource !== "fallback" || providerFormat === "demo") return;
-  if (titleRequests.has(session.id)) return;
+  const sessionId = session.id;
+  if (titleRequests.has(sessionId)) return;
   const exchange = firstRoundExchange(session);
   if (!exchange) return;
-  titleRequests.add(session.id);
+  titleRequests.add(sessionId);
+  const markFailed = () => {
+    const current = sessionsState.items.find((item) => item.id === sessionId);
+    if (current && current.titleSource === "fallback") {
+      current.titleSource = "failed";
+      saveSessions();
+    }
+  };
   let request;
   try {
     request = ext.runtime.sendMessage({
@@ -1683,39 +1725,31 @@ function maybeGenerateSessionTitle(session, providerId, modelId, providerFormat)
       model: modelId
     });
   } catch {
-    titleRequests.delete(session.id);
-    if (session.titleSource === "fallback") {
-      session.titleSource = "failed";
-      saveSessions();
-    }
+    titleRequests.delete(sessionId);
+    markFailed();
     return;
   }
   Promise.resolve(request)
     .then((response) => {
-      if (!sessionsState.items.some((item) => item.id === session.id)) return;
-      if (session.titleSource !== "fallback") return;
+      const current = sessionsState.items.find((item) => item.id === sessionId);
+      if (!current || current.titleSource !== "fallback") return;
       const title = String(response?.title || "").trim();
       if (!response?.ok || !title) throw new Error(response?.error || "标题生成失败");
-      const previousTitle = session.title;
-      session.title = title;
-      session.titleSource = "generated";
-      session.updatedAt = Date.now();
-      if (editingSessionId === session.id) {
+      const previousTitle = current.title;
+      current.title = title;
+      current.titleSource = "generated";
+      current.updatedAt = Date.now();
+      if (editingSessionId === sessionId) {
         const input = sessionList.querySelector(".session-rename-input");
         if (input && input.value === previousTitle) input.value = title;
       }
       saveSessions();
-      if (sessionsState.activeId === session.id) updateHeader();
+      if (sessionsState.activeId === sessionId) updateHeader();
       if (!editingSessionId) renderSessions();
     })
-    .catch(() => {
-      if (sessionsState.items.some((item) => item.id === session.id) && session.titleSource === "fallback") {
-        session.titleSource = "failed";
-        saveSessions();
-      }
-    })
+    .catch(markFailed)
     .finally(() => {
-      titleRequests.delete(session.id);
+      titleRequests.delete(sessionId);
     });
 }
 
@@ -1793,7 +1827,7 @@ function finalizeStream(stream, { aborted = false, error = null, fullText = "" }
   if (activeStream === stream) activeStream = null;
   saveSessions();
   if (sessionsState.activeId === stream.session.id) renderMessages("bottom");
-  renderSessions();
+  if (!editingSessionId) renderSessions();
   updateContextUI();
   updateComposer();
   if (error) {
@@ -2030,14 +2064,21 @@ function trapFocusWithin(event, container) {
 
 function bindEvents() {
   bindWindowDrag();
-  $("#sessionsBtn").addEventListener("click", openSessions);
-  $("#sessionTitleBtn").addEventListener("click", openSessions);
+  $("#sessionsBtn").addEventListener("click", () => {
+    if (chatMinimized) setChatMinimized(false);
+    openSessions();
+  });
+  $("#sessionTitleBtn").addEventListener("click", () => {
+    if (chatMinimized) setChatMinimized(false);
+    openSessions();
+  });
   $("#renameTitleBtn").addEventListener("click", () => {
     const session = activeSession();
     if (!session) return;
     editingSessionId = session.id;
     searchQuery = "";
     sessionSearch.value = "";
+    if (chatMinimized) setChatMinimized(false);
     openSessions({ focusRename: true });
   });
   $("#closeSessions").addEventListener("click", closeSessions);
@@ -2079,7 +2120,10 @@ function bindEvents() {
     else if (contextPopover.classList.contains("is-open")) closeContext();
   });
 
-  $("#newChatBtn").addEventListener("click", createSession);
+  $("#newChatBtn").addEventListener("click", () => {
+    if (chatMinimized) setChatMinimized(false);
+    createSession();
+  });
   $("#newSessionBtn").addEventListener("click", createSession);
   $("#demoSettingsBtn").addEventListener("click", openOptionsPage);
   $("#errorNoticeSettings").addEventListener("click", openOptionsPage);
@@ -2148,7 +2192,7 @@ function bindEvents() {
     updateComposer();
   });
   composerInput.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
       event.preventDefault();
       sendMessage();
     }
@@ -2258,27 +2302,6 @@ function bindEvents() {
     savePrefs();
   });
 
-  const expandIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 14 6-6 6 6"/></svg>';
-  let minimized = false;
-  minimizeIcon = minimizeButton.innerHTML;
-
-  function setChatMinimized(value) {
-    minimized = Boolean(value);
-    chatWindow.classList.toggle("is-minimized", minimized);
-    minimizeButton.innerHTML = minimized ? expandIcon : minimizeIcon;
-    minimizeButton.title = minimized ? "展开" : "最小化";
-    minimizeButton.setAttribute("aria-label", minimized ? "展开聊天窗口" : "最小化");
-    for (const element of [contextStrip, messagesEl, demoNotice, errorNotice, composerEl]) {
-      if (element) element.inert = minimized;
-    }
-    if (minimized && chatToast.classList.contains("is-visible")) {
-      clearTimeout(toastTimer);
-      chatToast.classList.remove("is-visible");
-    } else if (chatToast.classList.contains("is-visible")) {
-      positionChatToast();
-    }
-  }
-
   if (composerEl && typeof ResizeObserver === "function") {
     new ResizeObserver(() => {
       if (chatToast.classList.contains("is-visible")) positionChatToast();
@@ -2286,10 +2309,9 @@ function bindEvents() {
   }
 
   minimizeButton.addEventListener("click", () => {
-    setChatMinimized(!minimized);
+    setChatMinimized(!chatMinimized);
     closeSessions();
     closeContext();
-    if (EMBEDDED) postToParent({ type: "resize", minimized });
   });
 
   $("#closeBtn").addEventListener("click", () => {
@@ -2304,6 +2326,7 @@ function bindEvents() {
   });
 
   chatLauncher.addEventListener("click", () => {
+    setChatMinimized(false);
     chatLauncher.hidden = true;
     chatWindow.style.display = "flex";
     composerInput.focus();
@@ -2324,7 +2347,7 @@ function bindEvents() {
     }
 
     if (data.type === "expand") {
-      setChatMinimized(false);
+      setChatMinimized(false, false);
     }
   });
 

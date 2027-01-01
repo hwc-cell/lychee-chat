@@ -117,9 +117,9 @@ function indexMeta(item) {
 
 function metadataFromFile(raw, fallback = {}) {
   return indexMeta({
-    id: raw?.id ?? fallback.id,
+    id: raw?.id || fallback.id,
     title: raw?.title ?? fallback.title,
-    message_count: raw?.messages?.length || fallback.messageCount,
+    message_count: Array.isArray(raw?.messages) ? raw.messages.length : fallback.messageCount,
     inserted_at: raw?.inserted_at ?? fallback.insertedAt,
     updated_at: raw?.updated_at ?? fallback.updatedAt,
     pinned: raw?.pinned ?? fallback.pinned
@@ -134,7 +134,7 @@ function openJsonExport(parsed) {
     sessionsById.set(String(raw.id || `json-${sessionsById.size + 1}`), raw);
   }
   if (!sessionsById.size) throw new Error("这个 JSON 里没有可导入的 DeepSeek 会话");
-  const sessions = [...sessionsById.values()].map((raw) => metadataFromFile(raw));
+  const sessions = [...sessionsById.entries()].map(([id, raw]) => metadataFromFile(raw, { id }));
   return {
     sessions,
     readSession: async (sessionId) => sessionsById.get(String(sessionId))
@@ -255,7 +255,7 @@ export function deepseekSessionToLocal(raw, meta) {
   const lastText = [...messages].reverse().find((message) => message.text)?.text || "";
   const createdAt = timeValue(raw?.inserted_at || meta?.insertedAt, Date.now());
   const updatedAt = Math.max(createdAt, timeValue(raw?.updated_at || meta?.updatedAt, createdAt));
-  const id = `deepseek-${String(raw?.id || meta?.id || Date.now())}`;
+  const id = `deepseek-${String(meta?.id || raw?.id || Date.now())}`;
   return {
     id,
     title: String(raw?.title || meta?.title || firstUser?.text || "DeepSeek 对话").trim().slice(0, 80) || "DeepSeek 对话",

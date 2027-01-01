@@ -251,6 +251,8 @@ const icons = {
 };
 
 let toastTimer = null;
+const fetchBusyProviders = new Set();
+const testBusyProviders = new Set();
 
 function clone(value) {
   return structuredClone(value);
@@ -537,6 +539,12 @@ function renderDetail() {
   }
 
   updateSidebar(provider);
+  const fetchBusy = fetchBusyProviders.has(provider.id);
+  $("#fetchBtn").disabled = fetchBusy;
+  $("#fetchBtn").classList.toggle("is-loading", fetchBusy);
+  const testBusy = testBusyProviders.has(provider.id);
+  $("#testBtn").disabled = testBusy;
+  $("#testBtn").classList.toggle("is-loading", testBusy);
   renderModels();
   updateSaveState();
 }
@@ -736,6 +744,7 @@ async function saveSettings() {
 
 async function testConnection() {
   const provider = activeProvider();
+  if (testBusyProviders.has(provider.id)) return;
   const isActive = () => activeProvider()?.id === provider.id;
   const baseError = validateBaseUrl(provider);
   if (baseError) {
@@ -746,8 +755,11 @@ async function testConnection() {
   const missingKey = keyRequired(provider) && !provider.apiKey?.trim();
   const canTestModel = provider.format === "demo" || (Boolean(model) && !missingKey);
   const permissionPromise = ensurePermissionFor(provider);
-  $("#testBtn").disabled = true;
-  $("#testBtn").classList.add("is-loading");
+  testBusyProviders.add(provider.id);
+  if (isActive()) {
+    $("#testBtn").disabled = true;
+    $("#testBtn").classList.add("is-loading");
+  }
   try {
     const granted = await permissionPromise;
     if (!granted) throw new Error("需要允许访问该接口域名才能测试");
@@ -791,8 +803,11 @@ async function testConnection() {
     const prefix = isActive() ? "" : `${provider.name}：`;
     showToast(`${prefix}${error.message || "连接失败"}`, true);
   } finally {
-    $("#testBtn").disabled = false;
-    $("#testBtn").classList.remove("is-loading");
+    testBusyProviders.delete(provider.id);
+    if (isActive()) {
+      $("#testBtn").disabled = false;
+      $("#testBtn").classList.remove("is-loading");
+    }
   }
 }
 
@@ -828,8 +843,9 @@ function mergeFetchedModels(provider, fetched) {
 const MAX_AUTO_VISION_TESTS = 24;
 const AUTO_VISION_CONCURRENCY = 3;
 
-async function autoTestVisionModels(provider, models, remaining) {
+async function autoTestVisionModels(provider, models, remaining, draft) {
   const total = models.length;
+  const providerPayload = draft || providerDraft(provider);
   let cursor = 0;
   let completed = 0;
   let supported = 0;
@@ -854,7 +870,7 @@ async function autoTestVisionModels(provider, models, remaining) {
       try {
         response = await ext.runtime.sendMessage({
           type: "LYCHEE_TEST_VISION",
-          provider: providerDraft(provider),
+          provider: providerPayload,
           model: model.id
         });
       } catch {}
@@ -900,27 +916,33 @@ async function autoTestVisionModels(provider, models, remaining) {
 
 async function fetchModels() {
   const provider = activeProvider();
+  if (fetchBusyProviders.has(provider.id)) return;
   const validation = validateConnection(provider);
   if (validation) {
     showToast(validation, true);
     return;
   }
+  const draft = providerDraft(provider);
   const permissionPromise = ensurePermissionFor(provider);
-  $("#fetchBtn").disabled = true;
-  $("#fetchBtn").classList.add("is-loading");
-  $("#modelList").innerHTML = '<div class="loading-row"><span class="spinner"></span>正在获取模型列表…</div>';
+  fetchBusyProviders.add(provider.id);
+  const isActive = () => activeProvider()?.id === provider.id;
+  if (isActive()) {
+    $("#fetchBtn").disabled = true;
+    $("#fetchBtn").classList.add("is-loading");
+    $("#modelList").innerHTML = '<div class="loading-row"><span class="spinner"></span>正在获取模型列表…</div>';
+  }
   try {
     const granted = await permissionPromise;
     if (!granted) throw new Error("需要允许访问该接口域名才能获取模型");
     const response = await ext.runtime.sendMessage({
       type: "LYCHEE_FETCH_MODELS",
-      provider: providerDraft(provider)
+      provider: draft
     });
     if (!response?.ok) throw new Error(response?.error || "获取模型失败");
     const fetched = response.models || [];
     const existingIds = new Set((provider.models || []).map((model) => model.id));
     const fetchedIds = new Set(fetched.map((model) => String(model.id)));
-    const stillActive = activeProvider()?.id === provider.id;
+    const stillActive = isActive();
     mergeFetchedModels(provider, fetched);
     markDirty();
     renderProviderGrid();
@@ -939,20 +961,23 @@ async function fetchModels() {
       const limited = candidates.slice(0, MAX_AUTO_VISION_TESTS);
       const remaining = candidates.length - limited.length;
       if (limited.length) {
-        autoNote = await autoTestVisionModels(provider, limited, remaining);
+        autoNote = await autoTestVisionModels(provider, limited, remaining, draft);
       }
     }
 
     const pending = (provider.models || []).filter((model) => model.vision === null).length;
-    const prefix = stillActive ? "" : `${provider.name}：`;
+    const prefix = isActive() ? "" : `${provider.name}：`;
     showToast(`${prefix}已获取 ${fetched.length} 个模型${autoNote}${pending ? "，还有模型待确认" : ""}`);
   } catch (error) {
-    if (activeProvider()?.id === provider.id) renderModels();
-    const prefix = activeProvider()?.id === provider.id ? "" : `${provider.name}：`;
+    if (isActive()) renderModels();
+    const prefix = isActive() ? "" : `${provider.name}：`;
     showToast(`${prefix}${error.message || "获取模型失败"}`, true);
   } finally {
-    $("#fetchBtn").disabled = false;
-    $("#fetchBtn").classList.remove("is-loading");
+    fetchBusyProviders.delete(provider.id);
+    if (isActive()) {
+      $("#fetchBtn").disabled = false;
+      $("#fetchBtn").classList.remove("is-loading");
+    }
   }
 }
 
@@ -1151,7 +1176,7 @@ function bindEvents() {
   });
   $("#addCustomBtn").addEventListener("click", addCustomModel);
   $("#customModelInput").addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
+    if (event.key === "Enter" && !event.isComposing && event.keyCode !== 229) {
       event.preventDefault();
       addCustomModel();
     }

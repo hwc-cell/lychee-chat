@@ -45,10 +45,10 @@ function titlePrompt(question, answer) {
 function cleanGeneratedTitle(value) {
   const normalize = (line) => line
     .replace(/^(?:[-*•]|\d{1,2}[.)、])\s+/, "")
+    .replace(/^#+\s*/, "")
     .replace(/^["'“”‘’《》「」【】\[\]()（）`*_~]+|["'“”‘’《》「」【】\[\]()（）`*_~]+$/g, "")
     .replace(/^(?:会话)?标题\s*[:：]\s*/i, "")
     .replace(/^title\s*[:：]\s*/i, "")
-    .replace(/^#+\s*/, "")
     .replace(/\s+/g, " ")
     .trim()
     .replace(/[。.!！?？,，;；:：]+$/g, "")
@@ -98,7 +98,7 @@ ext.runtime.onInstalled.addListener(async (details) => {
 });
 
 ext.action.onClicked.addListener(async (tab) => {
-  if (!tab?.id) return;
+  if (tab?.id == null) return;
 
   try {
     await ext.tabs.sendMessage(tab.id, { type: "LYCHEE_TOGGLE" });
@@ -358,7 +358,7 @@ async function prepareChatRequest(message) {
 }
 
 async function handleCapture(sender) {
-  if (!sender.tab?.windowId) throw new Error("无法确定当前标签页");
+  if (sender.tab?.windowId == null) throw new Error("无法确定当前标签页");
   const dataUrl = await ext.tabs.captureVisibleTab(sender.tab.windowId, {
     format: "jpeg",
     quality: 72
@@ -449,7 +449,7 @@ ext.runtime.onMessage.addListener((message, sender, sendResponse) => {
         model,
         messages: [{ role: "user", text: titlePrompt(question, answer) }],
         maxTokens: 512,
-        thinking: provider.id === "deepseek" ? false : null,
+        thinking: provider.id === "deepseek" && (provider.format || "openai") === "openai" ? false : null,
         timeoutMs: 20000
       });
       return { title: cleanGeneratedTitle(text) };
@@ -507,6 +507,7 @@ ext.runtime.onMessage.addListener((message, sender, sendResponse) => {
         screenshotDataUrl: prepared.screenshotDataUrl,
         attachments: prepared.attachments,
         maxTokens: 4096,
+        contextSummary: prepared.contextSummary,
         webSearch: prepared.searchMode === "server",
         searchContext,
         thinking: prepared.thinking

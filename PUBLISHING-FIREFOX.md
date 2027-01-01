@@ -1,12 +1,12 @@
 # Lychee-Chat · Firefox AMO 发布指南
 
-本文对应 Firefox 版本 `0.7.2`，目标是把扩展发布到 [Add-ons for Firefox（AMO）](https://addons.mozilla.org/developers/)。
+本文对应 Firefox 版本 `0.7.3`，目标是把扩展发布到 [Add-ons for Firefox（AMO）](https://addons.mozilla.org/developers/)。
 
 ## 1. 发布前确认
 
 - Firefox 最低版本：**142**
 - 扩展 ID：`lychee-chat@lycheeledger.cn`
-- 扩展包：`lychee-chat-firefox-0.7.2.zip`
+- 扩展包：`lychee-chat-firefox-0.7.3.zip`
 - 隐私政策：https://lycheeledger.cn/web/lychee-chat-privacy
 - 支持邮箱：help@lycheeledger.cn
 - 许可证：MIT
@@ -56,8 +56,8 @@ Lychee 不运营中转服务器，不接收、不存储这些数据。第三方�
 在项目根目录执行：
 
 ```bash
-rm -f ../lychee-chat-firefox-0.7.2.zip
-zip -r ../lychee-chat-firefox-0.7.2.zip . \
+rm -f ../lychee-chat-firefox-0.7.3.zip
+zip -r ../lychee-chat-firefox-0.7.3.zip . \
   -x "store/*" "PUBLISHING*.md" "*.zip" ".DS_Store" ".git/*"
 ```
 
@@ -93,7 +93,7 @@ npx web-ext lint --source-dir .
 - **主页**：https://github.com/hwc-cell/lychee-chat
 - **支持邮箱**：help@lycheeledger.cn
 - **图标**：`store/store-icon-128.png`
-- **截图**：上传 0.7.2 当前界面的 1280×800 截图，至少包含设置页、聊天窗和深色模式；不要沿用旧版本界面截图
+- **截图**：上传 0.7.3 当前界面的 1280×800 截图，至少包含设置页、聊天窗和深色模式；不要沿用旧版本界面截图
 
 详细说明可参考 [README.md](README.md) 与 [PUBLISHING.md](PUBLISHING.md) 的功能描述。不要使用包含 API Key、真实聊天记录或个人数据的截图。
 
@@ -112,7 +112,7 @@ npx web-ext lint --source-dir .
 > Data transmission to third-party AI providers only occurs when the user configures and sends to a real provider. Demo mode is fully local. Protected browser pages such as about: pages cannot be injected by any extension.
 >
 > About the `UNSAFE_VAR_ASSIGNMENT / innerHTML` validator warnings:
-> The flagged `innerHTML` assignments render this extension's own local UI templates. Dynamic values (provider labels, model IDs, session titles, user messages, and error text) are escaped through the local `esc()` helper before insertion. Assistant content is rendered by the bundled `markdown.js` sanitizer, which escapes all raw HTML and allows only http/https links. Page data, API responses, and remote HTML are never inserted as HTML. The extension does not use `eval`, `new Function`, remote scripts, or dynamically fetched code. The warnings are generic static-analysis notices, not a demonstrated injection path.
+> The flagged `innerHTML` and `outerHTML` assignments render this extension's own local UI templates. Dynamic values (provider labels, model IDs, session titles, user messages, and error text) are escaped through the local `esc()` helper before insertion. Assistant content is rendered by the bundled `markdown.js` sanitizer, which escapes all raw HTML and allows only http/https links. Page data, API responses, and remote HTML are never inserted as HTML. The extension does not use `eval`, `new Function`, remote scripts, or dynamically fetched code. The warnings are generic static-analysis notices, not a demonstrated injection path.
 >
 > The manifest includes both `background.service_worker` and `background.scripts` so that the same package supports Chrome and Firefox. Firefox ignores `service_worker` and runs `background.scripts` as its event page.
 
@@ -125,7 +125,7 @@ npx web-ext lint --source-dir .
 
 本地临时加载不需要 AMO 签名，但 Firefox 退出后扩展会被移除。
 
-## 9. 从旧版本更新到 0.7.2
+## 9. 从旧版本更新到 0.7.3
 
 AMO 用扩展 ID 识别同一个扩展，本项目始终使用：
 
@@ -133,29 +133,33 @@ AMO 用扩展 ID 识别同一个扩展，本项目始终使用：
 lychee-chat@lycheeledger.cn
 ```
 
-不要删除旧条目，也不要为 0.7.2 改用新的扩展 ID，否则 Firefox 不会把新版本识别为升级。
+不要删除旧条目，也不要为 0.7.3 改用新的扩展 ID，否则 Firefox 不会把新版本识别为升级。
 
 ### 9.1 已在 AMO 公开列表
 
 1. 登录 [Developer Hub](https://addons.mozilla.org/developers/)。
 2. 进入 **My Add-ons → Lychee-Chat**。
 3. 点击 **Upload New Version**。
-4. 上传 `lychee-chat-firefox-0.7.2.zip`。
+4. 上传 `lychee-chat-firefox-0.7.3.zip`。
 5. 确认版本渠道为 **On this site**（listed），并按页面提示提交审核。
 6. 在版本说明中填写：
 
    ```text
-   Lychee-Chat 0.7.2
-   - 修复取消重命名后错误锁定标题、导致 AI 标题无法生成的问题
-   - 保留旧版本中自定义命名的空会话标题，不再被首轮提问覆盖
-   - 标题请求异常时安全回退，不再中断对话收尾
-   - AI 标题在重命名输入框打开时同步更新，手动输入仍优先
-   - 澄清隐私政策中标题生成结果的使用说明
+   Lychee-Chat 0.7.3
+   - 修复重命名时点击其他会话被吞掉的问题，现在会先保存标题并正常切换
+   - 最小化时点击会话列表或新建会话会自动展开窗口，不再打开被裁切的抽屉
+   - 首轮请求失败后，AI 标题改为基于首个完成的问答生成，不再错配问答
+   - 标题请求返回时按会话 ID 重新读取当前会话，避免覆盖远程同步后的状态
+   - 回复完成时不再打断正在进行的重命名输入
+   - 上下文弹层文案改为如实说明压缩摘要会随请求发送给所选模型
+   - 修复选项页切换提供商后获取列表与测试连接按钮持续禁用的问题
+   - 修复不带 ID 的 DeepSeek JSON 会话导入时互相冲突的问题
+   - 补全非流式请求的上下文摘要传递，并增强 DeepSeek 搜索地址兼容
    ```
 
 7. 审核通过后，AMO 会发布新版本，已安装用户会在 Firefox 中自动收到更新。
 
-同一个版本号不能重复上传。如果 0.7.2 的审核被拒绝并需要重新提交，请先把 `manifest.json` 提升到 `0.7.3`，再重新打包上传。
+同一个版本号不能重复上传。如果 0.7.3 的审核被拒绝并需要重新提交，请先把 `manifest.json` 提升到 `0.7.4`，再重新打包上传。
 
 ### 9.2 之前是 On your own / Unlisted
 
@@ -168,15 +172,15 @@ lychee-chat@lycheeledger.cn
 3. 如果现有条目没有渠道选择，不要新建一个不同 ID 的扩展。先在 Developer Hub 检查该条目的分发设置；仍无 listed 选项时联系 AMO 支持，说明希望保留同一个 add-on ID 并添加公开渠道。
 4. 公开版本审核通过后，在 AMO 搜索检查一次；搜索不到就继续在开发者后台查看条目状态，而不是重复创建扩展。
 
-如果只需要一个新的私人签名 XPI、不要求出现在商店，选择 **On your own** 上传 0.7.2；签名完成后下载 XPI 自行分发即可。
+如果只需要一个新的私人签名 XPI、不要求出现在商店，选择 **On your own** 上传 0.7.3；签名完成后下载 XPI 自行分发即可。
 
 ### 9.3 更新后的检查
 
-- AMO 版本号显示 `0.7.2`
+- AMO 版本号显示 `0.7.3`
 - 文件状态为已签名或已公开
 - 隐私政策链接可访问
 - 扩展管理页显示 Lychee-Chat，且扩展 ID 未改变
-- 已安装旧版本的 Firefox 能检测到 0.7.2 更新
+- 已安装旧版本的 Firefox 能检测到 0.7.3 更新
 
 ## 10. 常见审核问题
 
